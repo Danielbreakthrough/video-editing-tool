@@ -3,10 +3,15 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { NextResponse } from 'next/server'
-import { JobError, stepJob } from '@/lib/jobs/runner'
+import { JobError, createJob, stepJob } from '@/lib/jobs/runner'
+import { THEMES, TRANSITIONS } from '@/lib/engine/core'
+import { ffmpegAvailable } from '@/lib/engine/ffmpeg'
+import { aiConfigPublic, textModelFor } from '@/lib/ai/config'
+import { generateSceneImage, parseImageRequest } from '@/lib/ai/image'
+import { cancelAiJob, createImageJob, createScriptJob, publicAiJob, retryAiJob, stepAiJob } from '@/lib/ai/runner'
+import { generateFullScript, parseSceneRewrite, parseScriptInput, rewriteScene } from '@/lib/ai/text'
+import { aiErrorResponse, readJsonBody } from '@/lib/ai/http'
 import { isValidJobId, jobDir, publicJob, readState, requestCancel } from '@/lib/jobs/store'
-import { aiErrorResponse } from '@/lib/ai/http'
-import { cancelAiJob, publicAiJob, retryAiJob, stepAiJob } from '@/lib/ai/runner'
 import { isValidAiItemId, isValidAiJobId, aiJobFilesDir, readAiJob } from '@/lib/ai/store'
 import { crossOrigin } from '@/lib/server/request'
 
@@ -166,10 +171,130 @@ async function aiJob(request: Request, parts: string[]) {
   return jsonError('Not found', 404)
 }
 
+async function renderCreation(request: Request) {
+  if (crossOrigin(request)) return jsonError('Forbidden', 403)
+  let form: FormData
+  try {
+    form = await request.formData()
+  } catch {
+    return jsonError('Expected multipart form data', 400)
+  }
+  let project: unknown
+  try {
+    project = JSON.parse(String(form.get('project') ?? '{}'))
+  } catch {
+    return jsonError('Bad project data', 400)
+  }
+  if (!project || typeof project !== 'object' || Array.isArray(project)) {
+    return jsonError('Project data must be an object', 400)
+  }
+  try {
+    const state = await createJob(project as Record<string, unknown>, form)
+    return NextResponse.json({ id: state.id })
+  } catch (err) {
+    if (err instanceof JobError) return jsonError(err.message, err.status)
+    console.error('generate failed:', err)
+    return jsonError('Could not start the render', 500)
+  }
+}
+
+async function aiCreation(request: Request, route: string) {
+  if (crossOrigin(request)) return jsonError('Forbidden', 403)
+  try {
+    const body = await readJsonBody(request)
+    if (route === 'ai/image') {
+      const imageRequest = parseImageRequest(body)
+      const image = await generateSceneImage(imageRequest)
+      return new Response(new Uint8Array(image.bytes), {
+        headers: {
+          'Content-Type': image.mime,
+          'Cache-Control': 'no-store',
+          'X-AI-Provider': image.provider,
+          'X-AI-Model': image.model,
+        },
+      })
+    }
+    if (route === 'ai/images') {
+      const job = await createImageJob(body)
+      return NextResponse.json(job, { headers: { 'Cache-Control': 'no-store' } })
+    }
+    if (route === 'ai/script') {
+      const job = await createScriptJob(body)
+      return NextResponse.json(job, { headers: { 'Cache-Control': 'no-store' } })
+    }
+    if (route === 'ai/scene') {
+      const input = parseSceneRewrite(body)
+      const scene = await rewriteScene(input)
+      return NextResponse.json(
+        { ...scene, provider: input.provider, model: textModelFor(input.provider) },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+    if (route === 'generate-script') {
+      const input = parseScriptInput(body)
+      const result = await generateFullScript(input)
+      return NextResponse.json(
+        { ...result, provider: input.provider, model: textModelFor(input.provider) },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+    return jsonError('Not found', 404)
+  } catch (err) {
+    const fallback = route === 'ai/image'
+      ? 'Could not generate the image'
+      : route === 'ai/images'
+        ? 'Could not start image generation'
+        : route === 'ai/script'
+          ? 'Could not start script generation'
+          : route === 'ai/scene'
+            ? 'Could not regenerate the scene'
+            : 'Could not generate the script'
+    return aiErrorResponse(err, fallback)
+  }
+}
+
+async function health() {
+  let fonts = 0
+  try {
+    fonts = fs.readdirSync(path.join(process.cwd(), 'lib', 'engine', 'fonts')).filter((file) => file.endsWith('.ttf')).length
+  } catch {
+    fonts = 2
+  }
+  return NextResponse.json({
+    ok: true,
+    ffmpeg: ffmpegAvailable(),
+    fonts,
+    passwordRequired: false,
+    passwordConfigured: false,
+    busy: 0,
+    transitions: [...TRANSITIONS],
+    themes: Object.keys(THEMES),
+  })
+}
+
 async function handle(request: Request, { params }: RouteContext) {
   const { path: parts } = await params
-  if (parts[0] === 'jobs' && parts.length >= 2) return renderJob(request, parts)
-  if (parts[0] === 'ai' && parts[1] === 'jobs' && parts.length >= 3) return aiJob(request, parts)
+  const route = parts.join('/')
+  if (request.method === 'GET') {
+    if (route === 'health') return health()
+    if (route === 'config') {
+      return NextResponse.json(
+        { passwordRequired: false, ai: aiConfigPublic() },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+    if (parts[0] === 'jobs' && parts.length >= 2) return renderJob(request, parts)
+    if (parts[0] === 'ai' && parts[1] === 'jobs' && parts.length >= 3) return aiJob(request, parts)
+  }
+  if (request.method === 'POST') {
+    if (route === 'auth') return NextResponse.json({ ok: true })
+    if (route === 'generate') return renderCreation(request)
+    if (['generate-script', 'ai/image', 'ai/images', 'ai/scene', 'ai/script'].includes(route)) {
+      return aiCreation(request, route)
+    }
+    if (parts[0] === 'jobs' && parts.length >= 2) return renderJob(request, parts)
+    if (parts[0] === 'ai' && parts[1] === 'jobs' && parts.length >= 3) return aiJob(request, parts)
+  }
   return jsonError('Not found', 404)
 }
 
