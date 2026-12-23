@@ -58,11 +58,7 @@ async function cloudflareImage(prompt: string): Promise<{ bytes: Buffer; mime: s
     {
       method: 'POST',
       headers: { Authorization: `Bearer ${cf.apiToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prompt,
-        steps: 4,
-        seed: Math.floor(Math.random() * 1_000_000_000) + 1,
-      }),
+      body: JSON.stringify({ prompt, steps: 4 }),
     },
     45_000,
     'image',
