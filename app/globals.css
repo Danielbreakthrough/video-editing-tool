@@ -1,0 +1,163 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-geist), 'Geist Fallback', system-ui, sans-serif;
+  --font-hand: var(--font-caveat), 'Caveat Fallback', cursive;
+  --color-board-frame: var(--board-frame);
+  --color-marker: var(--marker);
+  --color-marker-foreground: var(--marker-foreground);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: light;
+  /* palette: ink navy, marker red, cool paper neutrals */
+  --background: #eef0f3;
+  --foreground: #181a20;
+  --card: #ffffff;
+  --card-foreground: #181a20;
+  --popover: #ffffff;
+  --popover-foreground: #181a20;
+  --primary: #212b3d;
+  --primary-foreground: #ffffff;
+  --secondary: #e3e6eb;
+  --secondary-foreground: #212b3d;
+  --muted: #e9ebef;
+  --muted-foreground: #5b6271;
+  --accent: #e3e6eb;
+  --accent-foreground: #212b3d;
+  --destructive: #c62020;
+  --marker: #d62828;
+  --marker-foreground: #ffffff;
+  --border: #d5d9e0;
+  --input: #d5d9e0;
+  --ring: #212b3d;
+  --board-frame: #bac0c9;
+  --radius: 0.625rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+}
+
+/* ---------- board preview animations ---------- */
+.wb-banner-copy {
+  max-width: 92%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.wb-board-surface::before {
+  position: absolute;
+  z-index: 1;
+  inset: 2.2%;
+  border: 1px solid rgb(24 26 32 / 0.08);
+  border-radius: 0.55rem;
+  content: '';
+  pointer-events: none;
+}
+
+@property --wb-p {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+.wb-pop {
+  animation: wb-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes wb-pop {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(0); }
+}
+
+.wb-kenburns {
+  animation: wb-kb 12s ease-out both alternate infinite;
+}
+@keyframes wb-kb {
+  from { transform: scale(1); }
+  to { transform: scale(1.15); }
+}
+
+.wb-sketch {
+  animation: wb-sketch 3s ease-out both;
+}
+@keyframes wb-sketch {
+  0% { filter: grayscale(1) contrast(2.2) brightness(1.4); clip-path: inset(0 100% 0 0); }
+  70% { filter: grayscale(1) contrast(2.2) brightness(1.4); clip-path: inset(0 0 0 0); }
+  100% { filter: none; clip-path: inset(0 0 0 0); }
+}
+
+[class*='wb-t-'] {
+  animation-duration: var(--wb-dur, 1s);
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  animation-fill-mode: both;
+}
+.wb-t-erase { animation-name: wb-erase; }
+.wb-t-ink { animation-name: wb-ink; }
+.wb-t-page { animation-name: wb-page; box-shadow: -20px 0 40px rgb(0 0 0 / 0.35); }
+.wb-t-iris { animation-name: wb-iris; }
+.wb-t-slide { animation-name: wb-slide; }
+.wb-t-zoom { animation-name: wb-zoom; }
+.wb-t-split { animation-name: wb-split; }
+.wb-t-flip { animation-name: wb-flip; }
+.wb-t-dissolve { animation-name: wb-dissolve; }
+.wb-t-cut { animation: none; }
+.wb-t-blinds {
+  animation-name: wb-blinds;
+  mask-image: repeating-linear-gradient(to bottom, #000 0 var(--wb-p), transparent var(--wb-p) 12.5%);
+}
+
+@keyframes wb-erase { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes wb-ink { from { clip-path: polygon(0 0, 0 0, 0 0); } to { clip-path: polygon(0 0, 220% 0, 0 220%); } }
+@keyframes wb-page { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes wb-iris { from { clip-path: circle(0% at 50% 50%); } to { clip-path: circle(75% at 50% 50%); } }
+@keyframes wb-slide { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes wb-zoom { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes wb-split { from { clip-path: inset(50% 0 50% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes wb-flip {
+  0% { transform: perspective(900px) rotateY(90deg); }
+  100% { transform: perspective(900px) rotateY(0); }
+}
+@keyframes wb-dissolve {
+  from { opacity: 0; filter: blur(8px) brightness(1.4); }
+  to { opacity: 1; filter: none; }
+}
+@keyframes wb-blinds { from { --wb-p: 0%; } to { --wb-p: 12.6%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-pop, .wb-kenburns, .wb-sketch, [class*='wb-t-'] { animation: none !important; }
+}
